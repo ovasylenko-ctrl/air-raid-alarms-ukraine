@@ -1,0 +1,53 @@
+name: Daily update
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-write
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Locate code
+        run: |
+          MAIN=$(find . -path ./.git -prune -o -path '*/airalarm/__main__.py' -print | head -1)
+          if [ -z "$MAIN" ]; then
+            echo "::error::airalarm/__main__.py not found. Files in the repository:"
+            find . -path ./.git -prune -o -type f -print | sort
+            exit 1
+          fi
+          DIR=$(dirname "$(dirname "$MAIN")")
+          echo "Code found in: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+      - name: Tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: python -m unittest discover -s tests
+      - name: Scrape new messages and rebuild tables
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: python -m airalarm update
+      - name: Commit data
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p data
+          git add data
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "data: update $(date -u +%Y-%m-%d)"
+            git push
+          fi
