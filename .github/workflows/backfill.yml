@@ -1,0 +1,54 @@
+name: Backfill history
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "Pages to fetch this run (~20 messages each)"
+        default: "4000"
+      since:
+        description: "Stop at this date (YYYY-MM-DD). Empty = channel start"
+        default: "2022-02-24"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-write
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Locate code
+        run: |
+          MAIN=$(find . -path ./.git -prune -o -path '*/airalarm/__main__.py' -print | head -1)
+          if [ -z "$MAIN" ]; then
+            echo "::error::airalarm/__main__.py not found. Files in the repository:"
+            find . -path ./.git -prune -o -type f -print | sort
+            exit 1
+          fi
+          DIR=$(dirname "$(dirname "$MAIN")")
+          echo "Code found in: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+      - name: Backfill
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          ARGS="--pages ${{ inputs.pages }}"
+          if [ -n "${{ inputs.since }}" ]; then ARGS="$ARGS --since ${{ inputs.since }}"; fi
+          python -m airalarm backfill $ARGS
+      - name: Commit data
+        if: always() && env.PROJECT_DIR != ''
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p data
+          git add data
+          git diff --cached --quiet || (git commit -m "data: backfill to $(date -u +%Y-%m-%d)" && git pull --rebase && git push)
