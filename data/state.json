@@ -1,0 +1,17 @@
+{
+  "last_scrape_utc": "2026-12-02T11:03:07+00:00",
+  "last_seen_id": 338388,
+  "first_seen_id": 258368,
+  "parse_stats": {
+    "alert_end": 34357,
+    "end_without_start": 99,
+    "alert_start": 34229,
+    "duplicate_start": 113,
+    "no_region": 5,
+    "open_at_end": 29
+  },
+  "unmapped_regions": 7,
+  "messages_total": 68586,
+  "first_message_id": 258368,
+  "last_message_id": 338387
+}
